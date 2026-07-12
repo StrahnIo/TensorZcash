@@ -4,6 +4,8 @@ project(MyCudaProject LANGUAGES CXX CUDA)
 
 find_package(CUDAToolkit REQUIRED)
 
+add_compile_definitions(CURVE_ID=BLS12_381 CURVE_NAME=bls12_381)
+
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CUDA_STANDARD 17)
