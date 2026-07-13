@@ -1,6 +1,7 @@
 #pragma once
 
 #include "msm/config.h"
+#include "msm/pippenger.cuh"
 
 #include <vector>
 #include <random>
@@ -80,6 +81,54 @@ struct GpuResources {
     }
 
     ~GpuResources() { free(); }
+};
+
+// ========================================================================
+// Pippenger MSM convenience runner: generate -> upload -> run -> verify
+// ========================================================================
+
+struct PippengerRunner {
+    GpuResources data;
+    PippengerResources pip;
+
+    struct Result {
+        point_t gpu_result;
+        point_t cpu_result;
+        bool ok;
+    };
+
+    Result run_test(int n) {
+        // Generate random data on host
+        std::vector<scalar_t> h_scalars(n);
+        std::vector<affine_t> h_points(n);
+        generate_random_scalars(h_scalars.data(), n);
+        generate_random_affine_points(h_points.data(), n);
+
+        // CPU naive MSM (references the host data)
+        point_t cpu_result = naive_msm_cpu(h_scalars.data(), h_points.data(), n);
+
+        // Upload to GPU
+        data.upload(h_scalars.data(), h_points.data(), n);
+
+        // Run Pippenger
+        point_t gpu_result = pip.run(data.d_scalars, data.d_points, n);
+
+        // Compare (for small n)
+        bool ok = (gpu_result == cpu_result);
+
+        // Debug info
+        if (!ok) {
+            auto a = point_t::to_affine(gpu_result);
+            auto b = point_t::to_affine(cpu_result);
+            std::ostringstream gs, cs;
+            gs << "  GPU: (" << a.x << ", " << a.y << ")";
+            cs << "  CPU: (" << b.x << ", " << b.y << ")";
+            fprintf(stderr, "MSM MISMATCH at n=%d\n%s\n%s\n",
+                    n, gs.str().c_str(), cs.str().c_str());
+        }
+
+        return {gpu_result, cpu_result, ok};
+    }
 };
 
 } // namespace msm
